@@ -54,7 +54,7 @@ TelePi gives Telegram access to a coding agent, so it is designed to stay privat
 - **Bi-directional hand-off**: Move sessions CLI → Telegram (`/handoff`) and back (`/handback`)
 - **Per-chat/topic sessions**: Every Telegram chat or forum topic gets its own Pi session, picker state, and retry history
 - **Voice and image messages**: Send voice/audio for transcription, or photos/image documents as Pi image inputs
-- **Local or cloud transcription**: [Parakeet CoreML](https://github.com/sebastian-software/parakeet-coreml) on Apple Silicon, [Sherpa-ONNX Parakeet](https://k2-fsa.github.io/sherpa/onnx/) for Intel Macs (and as a CPU fallback), or OpenAI Whisper in the cloud
+- **Local or cloud transcription**: [Parakeet CoreML](https://github.com/sebastian-software/parakeet-coreml) on Apple Silicon, [Sherpa-ONNX Parakeet](https://k2-fsa.github.io/sherpa/onnx/) for Intel Macs (and as a CPU fallback), [Gemini](https://ai.google.dev/gemini-api/docs) or OpenAI Whisper in the cloud
 - **Session tree navigation**: Browse, branch, and label your Pi session history with `/tree`, `/branch`, `/label`
 - **Cross-workspace sessions**: Browse and switch between sessions from any project
 - **Model switching**: Change AI models on the fly via `/model`
@@ -108,7 +108,7 @@ The npm global install is the main path for TelePi on macOS (`launchd`) and Linu
    Notes:
    - `TELEPI_WORKSPACE` is strongly recommended in installed mode so fresh Telegram sessions start in the right project
    - `PI_SESSION_PATH` is usually injected automatically by `/handoff`
-   - `OPENAI_API_KEY`, `SHERPA_ONNX_MODEL_DIR`, `PI_MODEL`, and `TOOL_VERBOSITY` are optional
+   - `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `SHERPA_ONNX_MODEL_DIR`, `PI_MODEL`, and `TOOL_VERBOSITY` are optional
 4. Verify the install:
    ```bash
    telepi status
@@ -141,7 +141,7 @@ Run `telepi status`. On macOS, restart the LaunchAgent with `launchctl kickstart
 
 ### Voice transcription not working
 
-Send `/start` and check the voice backend status. Local transcription needs `ffmpeg` plus either `parakeet-coreml` on Apple Silicon or `sherpa-onnx-node` with `SHERPA_ONNX_MODEL_DIR` for Intel/CPU fallback. Cloud transcription needs `OPENAI_API_KEY` in `~/.config/telepi/config.env`. See [Voice and Image Messages](#voice-and-image-messages) for setup details.
+Send `/start` and check the voice backend status. Local transcription needs `ffmpeg` plus either `parakeet-coreml` on Apple Silicon or `sherpa-onnx-node` with `SHERPA_ONNX_MODEL_DIR` for Intel/CPU fallback. Cloud transcription needs `GEMINI_API_KEY`, `GOOGLE_API_KEY`, or `OPENAI_API_KEY` in `~/.config/telepi/config.env`. See [Voice and Image Messages](#voice-and-image-messages) for setup details.
 
 ## Development from Source
 
@@ -228,19 +228,21 @@ Send any Telegram **voice message** or **audio file** and TelePi will transcribe
 [Pi responds normally]
 ```
 
-TelePi supports three transcription backends and picks the best one automatically:
+TelePi supports four transcription backends and picks the best one automatically:
 
 | Backend | How to enable | Cost | Privacy |
 |---------|---------------|------|---------|
 | **Parakeet CoreML** (local) | `npm install parakeet-coreml` + `brew install ffmpeg` | Free | On-device |
 | **Sherpa-ONNX Parakeet** (local, Intel Mac path) | `npm install sherpa-onnx-node` + download model + set `SHERPA_ONNX_MODEL_DIR` | Free | On-device |
+| **Gemini** (cloud) | `GEMINI_API_KEY=...` or `GOOGLE_API_KEY=...` in your TelePi config file | Gemini API pricing | Cloud |
 | **OpenAI Whisper** (cloud) | `OPENAI_API_KEY=sk-...` in your TelePi config file | ~$0.006/min | Cloud |
 
 TelePi tries backends in this order:
 
 1. **Parakeet CoreML** — best local path on Apple Silicon
 2. **Sherpa-ONNX Parakeet** — the local/offline path for Intel Macs, where `parakeet-coreml` does not run (and a CPU fallback on Apple Silicon)
-3. **OpenAI Whisper** — cloud fallback
+3. **Gemini** — cloud fallback
+4. **OpenAI Whisper** — cloud fallback
 
 The `/start` command shows which backends are currently active.
 
@@ -292,6 +294,16 @@ export DYLD_LIBRARY_PATH="$(pwd)/node_modules/sherpa-onnx-darwin-$(uname -m | se
 For the exact family of Sherpa Parakeet models TelePi currently supports, plus platform notes, see:
 
 - https://k2-fsa.github.io/sherpa/onnx/pretrained_models/offline-transducer/nemo-transducer-models.html
+
+### Using Gemini (cloud transcription)
+
+Add `GEMINI_API_KEY` or `GOOGLE_API_KEY` to your TelePi config file (`~/.config/telepi/config.env` in installed mode, or `.env` in a source checkout):
+
+```
+GEMINI_API_KEY=...
+```
+
+You can override the default model with `GEMINI_STT_MODEL`. No additional packages are required.
 
 ### Using OpenAI Whisper (cloud transcription)
 

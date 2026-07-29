@@ -245,7 +245,7 @@ export function renderSessionStatsHTML(stats: SessionStatsInfo): string {
 
 export function renderVoiceSupportPlain(backends: string[], warning?: string): string {
   const status = backends.length === 0
-    ? "Voice transcription: unavailable (install parakeet-coreml + ffmpeg, or on Intel Macs install sherpa-onnx-node + SHERPA_ONNX_MODEL_DIR, or set OPENAI_API_KEY)."
+    ? "Voice transcription: unavailable (install parakeet-coreml + ffmpeg, or on Intel Macs install sherpa-onnx-node + SHERPA_ONNX_MODEL_DIR, or set GEMINI_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY)."
     : `Voice transcription: ${backends.join(", ")}.`;
 
   return warning ? `${status}\nWarning: ${warning}` : status;
@@ -253,7 +253,7 @@ export function renderVoiceSupportPlain(backends: string[], warning?: string): s
 
 export function renderVoiceSupportHTML(backends: string[], warning?: string): string {
   const status = backends.length === 0
-    ? "<i>Voice transcription unavailable.</i> Install <code>parakeet-coreml</code>, or on Intel Macs install <code>sherpa-onnx-node</code> with <code>SHERPA_ONNX_MODEL_DIR</code>, or set <code>OPENAI_API_KEY</code>."
+    ? "<i>Voice transcription unavailable.</i> Install <code>parakeet-coreml</code>, or on Intel Macs install <code>sherpa-onnx-node</code> with <code>SHERPA_ONNX_MODEL_DIR</code>, or set <code>GEMINI_API_KEY</code>, <code>GOOGLE_API_KEY</code>, or <code>OPENAI_API_KEY</code>."
     : `<i>Voice transcription available via:</i> <code>${escapeHTML(backends.join(", "))}</code>`;
 
   return warning ? `${status}\n⚠️ ${escapeHTML(warning)}` : status;

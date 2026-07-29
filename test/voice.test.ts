@@ -347,10 +347,10 @@ describe("voice transcription", () => {
       backend: "gemini",
     });
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=gemini-key-123",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
       expect.objectContaining({
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": "gemini-key-123" },
         body: JSON.stringify({
           systemInstruction: {
             parts: [
@@ -404,8 +404,8 @@ describe("voice transcription", () => {
     expect(result.text).toBe("custom model transcript");
     expect(result.backend).toBe("gemini");
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=google-key-456",
-      expect.anything(),
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+      expect.objectContaining({ headers: { "Content-Type": "application/json", "x-goog-api-key": "google-key-456" } }),
     );
   });
 
