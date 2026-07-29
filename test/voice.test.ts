@@ -15,6 +15,9 @@ import {
 
 describe("voice transcription", () => {
   const originalOpenAIKey = process.env.OPENAI_API_KEY;
+  const originalGeminiApiKey = process.env.GEMINI_API_KEY;
+  const originalGoogleApiKey = process.env.GOOGLE_API_KEY;
+  const originalGeminiSttModel = process.env.GEMINI_STT_MODEL;
   const originalSherpaModelDir = process.env.SHERPA_ONNX_MODEL_DIR;
   const originalSherpaNumThreads = process.env.SHERPA_ONNX_NUM_THREADS;
 
@@ -53,6 +56,9 @@ describe("voice transcription", () => {
     sherpaModelDir = path.join(tempDir, "sherpa-model");
     writeFileSync(audioPath, Buffer.from("audio"));
     delete process.env.OPENAI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
+    delete process.env.GEMINI_STT_MODEL;
     delete process.env.SHERPA_ONNX_MODEL_DIR;
     delete process.env.SHERPA_ONNX_NUM_THREADS;
     _resetImportHook();
@@ -68,6 +74,24 @@ describe("voice transcription", () => {
       delete process.env.OPENAI_API_KEY;
     } else {
       process.env.OPENAI_API_KEY = originalOpenAIKey;
+    }
+
+    if (originalGeminiApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalGeminiApiKey;
+    }
+
+    if (originalGoogleApiKey === undefined) {
+      delete process.env.GOOGLE_API_KEY;
+    } else {
+      process.env.GOOGLE_API_KEY = originalGoogleApiKey;
+    }
+
+    if (originalGeminiSttModel === undefined) {
+      delete process.env.GEMINI_STT_MODEL;
+    } else {
+      process.env.GEMINI_STT_MODEL = originalGeminiSttModel;
     }
 
     if (originalSherpaModelDir === undefined) {
@@ -294,6 +318,173 @@ describe("voice transcription", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("falls back to Gemini when parakeet is unavailable and sherpa is not configured (GEMINI_API_KEY)", async () => {
+    _setImportHook(async (specifier) => {
+      if (specifier === "parakeet-coreml") {
+        throw moduleNotFound("parakeet-coreml");
+      }
+      throw new Error(`unexpected import: ${specifier}`);
+    });
+    process.env.GEMINI_API_KEY = "gemini-key-123";
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: "hello from gemini" }],
+            },
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await transcribeAudio(audioPath);
+
+    expect(result).toMatchObject({
+      text: "hello from gemini",
+      backend: "gemini",
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=gemini-key-123",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [
+              {
+                text: "Transcribe the spoken audio accurately into text. Output ONLY the transcribed text without preambles, explanations, or quotes.",
+              },
+            ],
+          },
+          contents: [
+            {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: "audio/ogg",
+                    data: Buffer.from("audio").toString("base64"),
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+  });
+
+  it("supports GOOGLE_API_KEY and custom GEMINI_STT_MODEL", async () => {
+    _setImportHook(async (specifier) => {
+      if (specifier === "parakeet-coreml") {
+        throw moduleNotFound("parakeet-coreml");
+      }
+      throw new Error(`unexpected import: ${specifier}`);
+    });
+    process.env.GOOGLE_API_KEY = "google-key-456";
+    process.env.GEMINI_STT_MODEL = "gemini-2.0-flash";
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: "custom model transcript" }],
+            },
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await transcribeAudio(audioPath);
+
+    expect(result.text).toBe("custom model transcript");
+    expect(result.backend).toBe("gemini");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=google-key-456",
+      expect.anything(),
+    );
+  });
+
+  it("prefers Gemini over OpenAI when both keys are set", async () => {
+    _setImportHook(async (specifier) => {
+      if (specifier === "parakeet-coreml") {
+        throw moduleNotFound("parakeet-coreml");
+      }
+      throw new Error(`unexpected import: ${specifier}`);
+    });
+    process.env.GEMINI_API_KEY = "gemini-key";
+    process.env.OPENAI_API_KEY = "sk-test";
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: "gemini priority" }],
+            },
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await transcribeAudio(audioPath);
+
+    expect(result.backend).toBe("gemini");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("generativelanguage.googleapis.com"),
+      expect.anything(),
+    );
+  });
+
+  it("surfaces Gemini API non-ok status errors", async () => {
+    _setImportHook(async (specifier) => {
+      if (specifier === "parakeet-coreml") {
+        throw moduleNotFound("parakeet-coreml");
+      }
+      throw new Error(`unexpected import: ${specifier}`);
+    });
+    process.env.GEMINI_API_KEY = "gemini-key";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 400,
+        statusText: "Bad Request",
+        text: async () => "Invalid audio payload",
+      }),
+    );
+
+    await expect(transcribeAudio(audioPath)).rejects.toThrow(
+      "Gemini transcription failed (400): Invalid audio payload",
+    );
+  });
+
+  it("surfaces Gemini API missing text candidate errors", async () => {
+    _setImportHook(async (specifier) => {
+      if (specifier === "parakeet-coreml") {
+        throw moduleNotFound("parakeet-coreml");
+      }
+      throw new Error(`unexpected import: ${specifier}`);
+    });
+    process.env.GEMINI_API_KEY = "gemini-key";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ candidates: [] }),
+      }),
+    );
+
+    await expect(transcribeAudio(audioPath)).rejects.toThrow(
+      "Gemini transcription response did not include a valid text candidate",
+    );
+  });
+
   it("falls back to OpenAI when parakeet is unavailable and sherpa is not configured", async () => {
     _setImportHook(async (specifier) => {
       if (specifier === "parakeet-coreml") {
@@ -449,9 +640,10 @@ describe("voice transcription", () => {
 
       throw new Error(`unexpected import: ${specifier}`);
     });
+    process.env.GEMINI_API_KEY = "gemini-key";
     process.env.OPENAI_API_KEY = "sk-test";
 
-    await expect(getAvailableBackends()).resolves.toEqual(["parakeet", "sherpa-onnx", "openai"]);
+    await expect(getAvailableBackends()).resolves.toEqual(["parakeet", "sherpa-onnx", "gemini", "openai"]);
 
     _setImportHook(async (specifier) => {
       if (specifier === "parakeet-coreml") {
@@ -463,6 +655,8 @@ describe("voice transcription", () => {
       throw new Error(`unexpected import: ${specifier}`);
     });
     delete process.env.SHERPA_ONNX_MODEL_DIR;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
     delete process.env.OPENAI_API_KEY;
 
     await expect(getAvailableBackends()).resolves.toEqual([]);
