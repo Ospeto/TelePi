@@ -283,7 +283,7 @@ Point TelePi at the extracted directory:
 export SHERPA_ONNX_MODEL_DIR="$(pwd)/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 ```
 
-If `SHERPA_ONNX_MODEL_DIR` is set, TelePi treats missing model files or a missing `sherpa-onnx-node` package as configuration errors and will not silently fall through to OpenAI.
+If `SHERPA_ONNX_MODEL_DIR` is set, TelePi treats missing model files or a missing `sherpa-onnx-node` package as configuration errors and will not silently fall through to a cloud backend.
 
 If the native module cannot find its shared libraries on macOS, start TelePi with:
 
@@ -573,7 +573,7 @@ TelePi/
 │   ├── pi-session.ts             ← Pi SDK session wrapper
 │   ├── telegram-ui-context.ts    ← Pi extension UI adapter backed by Telegram dialogs
 │   ├── tree.ts                   ← session tree rendering & navigation
-│   └── voice.ts                  ← audio transcription (Parakeet CoreML / Sherpa-ONNX / OpenAI)
+│   └── voice.ts                  ← audio transcription (Parakeet CoreML / Sherpa-ONNX / Gemini / OpenAI)
 ├── test/
 │   ├── bot.test.ts               ← high-level bot integration tests
 │   ├── bot/

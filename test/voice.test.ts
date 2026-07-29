@@ -764,7 +764,7 @@ describe("voice transcription", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
-    // Should throw the transitive error, NOT silently fall through to OpenAI
+    // Should throw the transitive error, NOT silently fall through to a cloud backend
     await expect(transcribeAudio(audioPath)).rejects.toThrow("binding.node");
     expect(fetchMock).not.toHaveBeenCalled();
   });
