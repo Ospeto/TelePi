@@ -8,11 +8,11 @@ import { getPlatformInstallHint } from "./install/platform.js";
 
 export interface TranscriptionResult {
   text: string;
-  backend: "parakeet" | "sherpa-onnx" | "openai";
+  backend: TranscriptionBackend;
   durationMs: number;
 }
 
-export type TranscriptionBackend = "parakeet" | "sherpa-onnx" | "openai";
+export type TranscriptionBackend = "parakeet" | "sherpa-onnx" | "gemini" | "openai";
 
 // Minimal interface for the parakeet-coreml engine instance.
 interface ParakeetEngine {
@@ -74,8 +74,8 @@ Option 2: Install Sherpa-ONNX for local/offline Parakeet transcription on Intel-
     ${SHERPA_MODEL_DOCS_URL}
   Set ${SHERPA_ONNX_MODEL_DIR_ENV}=/path/to/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 
-Option 3: Set OPENAI_API_KEY for cloud transcription (~$0.006/min):
-  Add OPENAI_API_KEY=sk-... to your .env file`;
+Option 3: Set GEMINI_API_KEY (or GOOGLE_API_KEY) or OPENAI_API_KEY for usage-based cloud transcription:
+  Add GEMINI_API_KEY=..., GOOGLE_API_KEY=..., or OPENAI_API_KEY=sk-... to your .env file`;
 
 const _require = createRequire(import.meta.url);
 let _importModule: (specifier: string) => Promise<unknown> = async (specifier) => _require(specifier);
@@ -142,6 +142,10 @@ export async function transcribeAudio(filePath: string): Promise<TranscriptionRe
     }
   }
 
+  if (hasGeminiApiKey()) {
+    return await transcribeWithGemini(filePath);
+  }
+
   if (hasOpenAIApiKey()) {
     return await transcribeWithOpenAI(filePath);
   }
@@ -174,6 +178,10 @@ export async function getVoiceBackendStatus(): Promise<VoiceBackendStatus> {
     }
   } else if (sherpaConfig.status === "misconfigured") {
     warning = sherpaConfig.message;
+  }
+
+  if (hasGeminiApiKey()) {
+    backends.push("gemini");
   }
 
   if (hasOpenAIApiKey()) {
@@ -502,6 +510,96 @@ function decodeAudioToSamples(filePath: string): Promise<Float32Array> {
       });
     });
   });
+}
+
+async function transcribeWithGemini(filePath: string): Promise<TranscriptionResult> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    throw new Error(NO_BACKEND_ERROR);
+  }
+
+  const startedAt = Date.now();
+  const audioBuffer = await readFile(filePath);
+  const ext = (path.extname(filePath) || ".ogg").slice(1).toLowerCase();
+  const mimeTypes: Record<string, string> = {
+    ogg: "audio/ogg",
+    oga: "audio/ogg",
+    mp3: "audio/mpeg",
+    m4a: "audio/mp4",
+    aac: "audio/aac",
+    wav: "audio/wav",
+    webm: "audio/webm",
+    flac: "audio/flac",
+  };
+  const mimeType = mimeTypes[ext] ?? "audio/ogg";
+  const model = process.env.GEMINI_STT_MODEL?.trim() || "gemini-2.5-flash";
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [
+          {
+            text: "Transcribe the spoken audio accurately into text. Output ONLY the transcribed text without preambles, explanations, or quotes.",
+          },
+        ],
+      },
+      contents: [
+        {
+          parts: [
+            {
+              inlineData: {
+                mimeType,
+                data: audioBuffer.toString("base64"),
+              },
+            },
+          ],
+        },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = (await response.text().catch(() => "")).trim();
+    throw new Error(
+      `Gemini transcription failed (${response.status}): ${errorText || response.statusText || "Unknown error"}`,
+    );
+  }
+
+  const payload = (await response.json()) as {
+    candidates?: Array<{
+      content?: {
+        parts?: Array<{ text?: string }>;
+      };
+    }>;
+  };
+
+  const parts = payload.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) {
+    throw new Error("Gemini transcription response did not include a valid text candidate");
+  }
+
+  const text = parts.map((p) => p.text).filter((t): t is string => typeof t === "string").join("").trim();
+
+  return {
+    text,
+    backend: "gemini",
+    durationMs: Date.now() - startedAt,
+  };
+}
+
+function hasGeminiApiKey(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim());
+}
+
+function getGeminiApiKey(): string | undefined {
+  return process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
 }
 
 function hasOpenAIApiKey(): boolean {
