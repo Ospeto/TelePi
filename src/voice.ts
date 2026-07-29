@@ -74,8 +74,8 @@ Option 2: Install Sherpa-ONNX for local/offline Parakeet transcription on Intel-
     ${SHERPA_MODEL_DOCS_URL}
   Set ${SHERPA_ONNX_MODEL_DIR_ENV}=/path/to/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 
-Option 3: Set GEMINI_API_KEY (or GOOGLE_API_KEY) or OPENAI_API_KEY for cloud transcription (~$0.006/min):
-  Add GEMINI_API_KEY=... or OPENAI_API_KEY=sk-... to your .env file`;
+Option 3: Set GEMINI_API_KEY (or GOOGLE_API_KEY) or OPENAI_API_KEY for usage-based cloud transcription:
+  Add GEMINI_API_KEY=..., GOOGLE_API_KEY=..., or OPENAI_API_KEY=sk-... to your .env file`;
 
 const _require = createRequire(import.meta.url);
 let _importModule: (specifier: string) => Promise<unknown> = async (specifier) => _require(specifier);
